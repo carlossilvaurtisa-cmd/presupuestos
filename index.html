@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Split-Cost App - Cotizador Audiovisual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        'dark-bg': '#1e1e1e',
+                        'panel': '#2a2a2a',
+                        'accent-blue': '#3b82f6',
+                        'accent-orange': '#f59e0b'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #1e1e1e; color: #e5e7eb; }
+        .dark { color-scheme: dark; }
+    </style>
+</head>
+<body class="min-h-screen font-mono bg-dark-bg text-gray-200 p-0 m-0 overflow-hidden">
+<div class="flex h-screen">
+        <!-- Panel Izq 25%: Traductor de Guion -->
+        <div class="w-1/4 bg-gray-900/50 border-r border-gray-700 p-4 overflow-y-auto">
+            <header class="text-xl font-bold text-accent-blue mb-4 border-b border-gray-600 pb-2">
+                <h2>🎬 Traductor de Guion</h2>
+                <p class="text-xs text-gray-400">Escenas → Auto Presupuesto</p>
+            </header>
+            
+            <!-- Tabla Escenas Dinámica -->
+            <div class="space-y-2 mb-4">
+                <button id="add-scene-btn" class="w-full bg-accent-blue hover:bg-blue-600 text-white px-3 py-2 rounded text-sm font-medium transition-all">
+                    + Añadir Escena
+                </button>
+            </div>
+            <div id="scenes-table" class="space-y-2 max-h-96 overflow-auto"></div>
+            <div id="scenes-summary" class="text-xs text-gray-400 mt-4 p-2 bg-gray-800 rounded">
+                Escenas: 0 | Est. Días: 0
+            </div>
+        </div>
+
+        <!-- Panel Centro 50%: Rate Card -->
+        <div class="w-1/2 overflow-y-auto p-6 space-y-6">
+            <header class="text-xl font-bold text-accent-orange mb-4">
+                <h2>💰 Rate Card - Presupuesto</h2>
+            </header>
+            <div id="rate-card-container" class="space-y-4"></div>
+        </div>
+
+        <!-- Panel Der 25%: Dashboard -->
+        <div class="w-1/4 bg-panel sticky top-0 h-screen p-6 overflow-y-auto border-l border-gray-700 text-sm">
+            <header class="text-xl font-bold text-accent-blue mb-8">
+                <h2>Dashboard Comercial</h2>
+                <p class="text-sm text-gray-400">Business Logic & Márgenes</p>
+            </header>
+
+            <!-- Inputs Comerciales Editables -->
+            <div class="space-y-4 mb-8">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Overhead (%)</label>
+                    <input type="number" id="overhead-pct" value="12" min="0" max="50" step="0.1" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 focus:ring-2 focus:ring-accent-blue focus:border-transparent">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Fondo Imprevistos (%)</label>
+                    <input type="number" id="imprevistos-pct" value="8" min="0" max="30" step="0.1" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 focus:ring-2 focus:ring-accent-blue focus:border-transparent">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Fee Productora (%)</label>
+                    <input type="number" id="fee-pct" value="20" min="0" max="50" step="0.1" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 focus:ring-2 focus:ring-accent-blue focus:border-transparent">
+                </div>
+                <div class="flex items-center space-x-3">
+                    <input type="checkbox" id="iva-toggle" class="w-5 h-5 bg-gray-800 border-gray-600 rounded focus:ring-accent-blue">
+                    <label for="iva-toggle" class="text-sm font-medium">Incluir IVA (19%)</label>
+                </div>
+            </div>
+
+            <!-- Resumen Financiero -->
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 text-lg font-medium border-b border-gray-600 pb-2">
+                    <span>Costo Directo Producción:</span>
+                    <span id="subtotal-produccion" class="text-right text-accent-orange font-bold">$ 0</span>
+                </div>
+                <div class="grid grid-cols-2 text-sm">
+                    <span>Overhead:</span>
+                    <span id="overhead" class="text-right">$ 0</span>
+                </div>
+                <div class="grid grid-cols-2 text-sm">
+                    <span>Imprevistos:</span>
+                    <span id="imprevistos" class="text-right">$ 0</span>
+                </div>
+                <div class="pt-4 border-t border-gray-600">
+                    <div class="grid grid-cols-2 text-lg font-bold mb-2">
+                        <span>Neto Total:</span>
+                        <span id="neto-total" class="text-right text-accent-blue">$ 0</span>
+                    </div>
+                    <div class="grid grid-cols-2 text-lg">
+                        <span>IVA (19%):</span>
+                        <span id="iva" class="text-right text-accent-orange">$ 0</span>
+                    </div>
+                </div>
+                <div class="mt-6 p-4 bg-accent-blue/10 rounded-lg border border-accent-blue/30">
+                    <div class="grid grid-cols-2 text-2xl font-bold">
+                        <span>TOTAL LICITACIÓN:</span>
+                        <span id="total-licitacion" class="text-right text-white">$ 0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="items-summary" class="mt-8 text-xs space-y-1 max-h-48 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://127.0.0.1:8000/api';
+        let rateCard = {};
+        let selectedItems = [];
+        let scenes = [];  // Array de escenas
+        
+        function createSceneRow(index) {
+            const row = document.createElement('div');
+            row.className = 'bg-gray-800 p-3 rounded-lg space-y-2 scene-row border border-gray-600';
+            row.dataset.index = index;
+            row.innerHTML = `
+                <div class="flex items-center justify-between text-xs text-gray-300 mb-2">
+                    <span>Escena #${index + 1}</span>
+                    <button class="delete-scene text-red-400 hover:text-red-300 text-xs font-bold p-1" title="Eliminar">×</button>
+                </div>
+                <input class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs mb-1" placeholder="Descripción corta..." data-field="descripcion">
+                <select class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs mb-1" data-field="locacion">
+                    <option value="">Locación</option>
+                    <option value="Interior">Interior</option>
+                    <option value="Exterior">Exterior</option>
+                    <option value="Estudio">Estudio</option>
+                </select>
+                <select class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs mb-1" data-field="clima">
+                    <option value="">Clima/Luz</option>
+                    <option value="Día">Día</option>
+                    <option value="Noche">Noche</option>
+                    <option value="Atardecer">Atardecer</option>
+                </select>
+                <select class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs mb-1" data-field="audio">
+                    <option value="">Audio</option>
+                    <option value="Sonido Directo">Sonido Directo</option>
+                    <option value="Solo FX">Solo FX</option>
+                    <option value="Voice Over">Voice Over</option>
+                </select>
+                <div class="flex gap-2 text-xs">
+                    <div class="flex-1">
+                        <label class="block text-gray-400 mb-1">Actores</label>
+                        <input type="number" class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs" data-field="actores" min="0" value="0">
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-gray-400 mb-1">Extras</label>
+                        <input type="number" class="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs" data-field="extras" min="0" value="0">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1 text-xs">
+                    <select class="bg-gray-900 border border-gray-700 rounded px-1 py-1" data-field="tecnica_camara_1">
+                        <option value="">Cámara 1</option>
+                        <option value="Cámara en mano">Cámara en mano</option>
+                        <option value="Trípode">Trípode</option>
+                        <option value="Gimbal/Ronin">Gimbal/Ronin</option>
+                        <option value="Drone">Drone</option>
+                        <option value="High-Speed">High-Speed</option>
+                    </select>
+                    <select class="bg-gray-900 border border-gray-700 rounded px-1 py-1" data-field="tecnica_camara_2">
+                        <option value="">Cámara 2</option>
+                        <option value="Cámara en mano">Cámara en mano</option>
+                        <option value="Trípode">Trípode</option>
+                        <option value="Gimbal/Ronin">Gimbal/Ronin</option>
+                        <option value="Drone">Drone</option>
+                        <option value="High-Speed">High-Speed</option>
+                    </select>
+                </div>
+            `;
+            
+            // Eventos inputs escena
+            row.querySelectorAll('[data-field]').forEach(input => {
+                input.addEventListener('change', debounce(() => {
+                    updateScene(index);
+                    analyzeScenes();
+                }, 300));
+            });
+            
+            // Delete
+            row.querySelector('.delete-scene').addEventListener('click', () => {
+                scenes.splice(index, 1);
+                renderScenes();
+                analyzeScenes();
+            });
+            
+            return row;
+        }
+        
+        function renderScenes() {
+            const container = document.getElementById('scenes-table');
+            container.innerHTML = '';
+            scenes.forEach((scene, index) => {
+                const row = createSceneRow(index);
+                container.appendChild(row);
+            });
+            updateScenesSummary();
+        }
+        
+        function updateScene(index) {
+            const row = document.querySelector(`[data-index="${index}"]`);
+            const scene = {
+                descripcion: row.querySelector('[data-field="descripcion"]').value,
+                locacion: row.querySelector('[data-field="locacion"]').value,
+                clima: row.querySelector('[data-field="clima"]').value,
+                tecnica_camara: [
+                    row.querySelector('[data-field="tecnica_camara_1"]').value,
+                    row.querySelector('[data-field="tecnica_camara_2"]').value
+                ].filter(Boolean),
+                audio: row.querySelector('[data-field="audio"]').value,
+                actores: parseInt(row.querySelector('[data-field="actores"]').value) || 0,
+                extras: parseInt(row.querySelector('[data-field="extras"]').value) || 0
+            };
+            scenes[index] = scene;
+        }
+        
+        async function analyzeScenes() {
+            if (scenes.length === 0) return;
+            
+            try {
+                const response = await fetch(`${API_BASE}/analyze-scenes`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({escenas: scenes})
+                });
+                const analysis = await response.json();
+                
+                // Auto-fill Gear
+                if (analysis.gear_auto['Gear/Drone']) {
+                    const droneRow = document.querySelector('[data-categoria="Gear"][data-item="Drone"] .qty');
+                    if (droneRow) droneRow.value = Math.max(parseFloat(droneRow.value) || 0, 1);
+                }
+                
+                // Auto-fill Talento
+                if (analysis.talento_max['Talento_Arte/Actores']) {
+                    const actoresRow = document.querySelector('[data-categoria="Talento_Arte"][data-item="Actores"] .qty');
+                    if (actoresRow) actoresRow.value = Math.max(parseFloat(actoresRow.value) || 0, analysis.talento_max['Talento_Arte/Actores']);
+                }
+                if (analysis.talento_max['Talento_Arte/Extras']) {
+                    const extrasRow = document.querySelector('[data-categoria="Talento_Arte"][data-item="Extras"] .qty');
+                    if (extrasRow) extrasRow.value = Math.max(parseFloat(extrasRow.value) || 0, analysis.talento_max['Talento_Arte/Extras']);
+                }
+                
+                // Auto-fill Crew jornadas
+                analysis.crew_jornadas_base = analysis.jornadas_estimate;
+                document.querySelectorAll('[data-categoria="Crew"] .days').forEach(daysInput => {
+                    daysInput.value = Math.max(parseFloat(daysInput.value) || 0, analysis.jornadas_estimate);
+                });
+                
+                // Trigger budget
+                calculateBudget();
+                
+            } catch (error) {
+                console.error('Error análisis escenas:', error);
+            }
+        }
+        
+        function updateScenesSummary() {
+            const summary = document.getElementById('scenes-summary');
+            const estDias = Math.max(1, Math.round(scenes.length / 5));
+            summary.textContent = `Escenas: ${scenes.length} | Est. Días: ${estDias}`;
+        }
+
+        // Cargar Rate Card al iniciar
+        async function loadRateCard() {
+            try {
+                const response = await fetch(`${API_BASE}/rate-card`);
+                const data = await response.json();
+                rateCard = data.rate_card;
+                renderRateCard();
+            } catch (error) {
+                console.error('Error cargando Rate Card:', error);
+                alert('Asegúrate de que el backend esté corriendo en http://127.0.0.1:8000');
+            }
+        }
+
+        // Renderizar formulario dinámico con Rate Card
+        function renderRateCard() {
+            const container = document.getElementById('rate-card-container');
+            container.innerHTML = '';
+
+            Object.entries(rateCard).forEach(([categoria, items]) => {
+                const categoriaDiv = document.createElement('div');
+                categoriaDiv.className = 'bg-gray-800/50 border border-gray-700 rounded-xl p-6 space-y-4';
+
+                const title = document.createElement('h3');
+                title.className = 'font-bold text-lg text-gray-100 border-b border-gray-600 pb-2';
+                title.textContent = categoria.replace('_', ' ');
+                categoriaDiv.appendChild(title);
+
+                Object.keys(items).forEach(itemName => {
+                    const itemDiv = createItemRow(categoria, itemName, items[itemName]);
+                    categoriaDiv.appendChild(itemDiv);
+                });
+
+                container.appendChild(categoriaDiv);
+            });
+        }
+
+        // Crear fila editable para cada ítem
+        function createItemRow(categoria, itemName, rates) {
+            const div = document.createElement('div');
+            div.className = 'flex items-center gap-3 p-3 bg-gray-900/50 rounded-lg group hover:bg-gray-800/50 transition-all';
+            div.dataset.categoria = categoria;
+            div.dataset.item = itemName;
+
+            const unitario = rates.racion ? `$${rates.racion.toLocaleString()} / ración` : `$${rates.unitario.toLocaleString()} / día`;
+            const jornadasDefault = rates.jornadas_default || 1;
+
+            div.innerHTML = `
+                <div class="flex-1">
+                    <div class="font-medium text-gray-100">${itemName}</div>
+                    <div class="text-xs text-gray-400">${unitario} | Default: ${jornadasDefault} días</div>
+                </div>
+                <input type="number" class="qty w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:ring-accent-blue focus:border-accent-blue" value="0" min="0" step="0.1" placeholder="Cant." title="Cantidad">
+                <input type="number" class="days w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:ring-accent-blue focus:border-accent-blue" value="${jornadasDefault}" min="0" step="0.1" placeholder="Días" title="Jornadas">
+                ${rates.racion ? `<input type="number" class="people w-20 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm focus:ring-accent-blue focus:border-accent-blue ml-2" value="1" min="1" step="1" placeholder="Pers." title="Personas">` : ''}
+                <button class="remove-btn ml-2 text-gray-400 hover:text-red-400 text-sm font-medium px-2 py-1 rounded transition-colors" title="Remover">×</button>
+            `;
+
+            // Eventos reactivos
+            const inputs = div.querySelectorAll('input');
+            inputs.forEach(input => {
+                input.addEventListener('input', debounce(calculateBudget, 300));
+            });
+
+            const removeBtn = div.querySelector('.remove-btn');
+            removeBtn.addEventListener('click', () => {
+                inputs.forEach(input => input.value = '0');
+                calculateBudget();
+                div.classList.add('opacity-50');
+            });
+
+            return div;
+        }
+
+        // Calcular y actualizar dashboard
+        async function calculateBudget() {
+            selectedItems = [];
+            
+            document.querySelectorAll('[data-categoria]').forEach(row => {
+                const qty = parseFloat(row.querySelector('.qty').value) || 0;
+                const days = parseFloat(row.querySelector('.days').value) || 0;
+                const people = parseFloat(row.querySelector('.people')?.value) || 1;
+                
+                if (qty > 0 || days > 0) {
+                    selectedItems.push({
+                        categoria: row.dataset.categoria,
+                        item: row.dataset.item,
+                        cantidad: qty,
+                        jornadas: days,
+                        personas: people
+                    });
+                }
+            });
+
+            const overheadPct = parseFloat(document.getElementById('overhead-pct').value) || 0;
+            const imprevistosPct = parseFloat(document.getElementById('imprevistos-pct').value) || 0;
+            const feePct = parseFloat(document.getElementById('fee-pct').value) || 0;
+            const ivaEnabled = document.getElementById('iva-toggle').checked;
+
+            // Actualizar UI inmediata con optimista
+            updateDashboard({ subtotal_produccion: 0, total_licitacion: 0 });
+
+            if (selectedItems.length === 0) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/calculate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        items: selectedItems,
+                        overhead_pct: overheadPct,
+                        imprevistos_pct: imprevistosPct,
+                        fee_pct: feePct,
+                        iva_enabled: ivaEnabled
+                    })
+                });
+
+                if (!response.ok) throw new Error('Error en cálculo');
+
+                const data = await response.json();
+                updateDashboard(data);
+                updateItemsSummary(data.costos_items);
+                window.currentBudget = data;  // Para export
+
+            } catch (error) {
+                console.error('Error en cálculo:', error);
+            }
+        }
+
+        // Actualizar dashboard con datos del backend
+        function updateDashboard(data) {
+            document.getElementById('subtotal-produccion').textContent = `$${formatCLP(data.subtotal_produccion)}`;
+            document.getElementById('overhead').textContent = `$${formatCLP(data.overhead)}`;
+            document.getElementById('imprevistos').textContent = `$${formatCLP(data.imprevistos)}`;
+            document.getElementById('neto-total').textContent = `$${formatCLP(data.neto_total)}`;
+            document.getElementById('iva').textContent = `$${formatCLP(data.iva)}`;
+            document.getElementById('total-licitacion').textContent = `$${formatCLP(data.total_licitacion)}`;
+
+            // Resaltar valores > 0
+            document.getElementById('subtotal-produccion').parentElement.classList.toggle('text-accent-orange', data.subtotal_produccion > 0);
+        }
+
+        function updateItemsSummary(items) {
+            const summary = document.getElementById('items-summary');
+            if (items.length === 0) {
+                summary.innerHTML = '<div class="text-gray-500 italic">Sin ítems seleccionados</div>';
+                return;
+            }
+
+            summary.innerHTML = items.map(item => 
+                `<div class="flex justify-between py-1">
+                    <span>${item.categoria} - ${item.item}</span>
+                    <span class="font-mono">${formatCLP(item.costo)}</span>
+                </div>`
+            ).join('');
+        }
+
+        // Utilidades
+        function formatCLP(value) {
+            return new Intl.NumberFormat('es-CL', {
+                style: 'currency',
+                currency: 'CLP',
+                minimumFractionDigits: 0
+            }).format(value);
+        }
+
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+// Eventos de botones + ESCENAS
+        document.addEventListener('DOMContentLoaded', () => {
+            loadRateCard();
+            renderScenes();  // Inicial escenas vacías
+
+            // Botón añadir escena
+            document.getElementById('add-scene-btn').addEventListener('click', () => {
+                scenes.push({});  // Escena vacía
+                renderScenes();
+            });
+
+            document.getElementById('export-btn').addEventListener('click', () => {
+                if (window.currentBudget) {
+                    const exportData = {
+                        ...window.currentBudget,
+                        scenes: scenes,
+                        scenes_analysis: window.scenesAnalysis || {}
+                    };
+                    console.log('=== PRESUPUESTO SPLIT-COST APP v2 ===');
+                    console.log(JSON.stringify(exportData, null, 2));
+                    console.log('RateCard items:', selectedItems);
+                    alert('✅ Resumen COMPLETO exportado a Console (F12)');
+                } else {
+                    alert('Genera un presupuesto primero');
+                }
+            });
+
+            document.getElementById('clear-btn').addEventListener('click', () => {
+                scenes = [];
+                document.querySelectorAll('input[type="number"]').forEach(input => input.value = '0');
+                document.getElementById('iva-toggle').checked = false;
+                selectedItems = [];
+                renderScenes();
+                updateDashboard({ subtotal_produccion: 0, total_licitacion: 0 });
+                document.getElementById('items-summary').innerHTML = '<div class="text-gray-500 italic">Limpio</div>';
+            });
+
+            // Inputs comerciales reactivos
+            ['overhead-pct', 'imprevistos-pct', 'fee-pct'].forEach(id => {
+                document.getElementById(id).addEventListener('input', debounce(calculateBudget, 200));
+            });
+            document.getElementById('iva-toggle').addEventListener('change', calculateBudget);
+        });
+    </script>
+</body>
+</html>
